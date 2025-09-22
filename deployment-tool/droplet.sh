@@ -172,7 +172,8 @@ device_menu() {
 2) Await the Droplet creation completion.
 3) SSH to Droplet
 4) SSH to Droplet and run script 
-5) Destroy Droplet.
+5) SSH to Droplet and copy folder
+6) Destroy Droplet.
 b) <- Back
 ====================================
 EOF
@@ -182,11 +183,56 @@ EOF
       2) droplet_status_creation_await;;
       3) droplet_ssh ;;
       4) droplet_ssh_script "remote-intialization.sh" ;;
-      5) droplet_destroy ;;
+      5) droplet_ssh_copy ;;
+      6) droplet_destroy ;;
       b|B) break ;;
       *) echo "Unknown"; sleep 1 ;;
     esac
   done
+}
+
+
+droplet_ssh_copy() {
+  echo "[SSH] $DROPLET_ID → fetching public IP…"
+
+  # Get droplet info
+  response=$(curl -s -X GET \
+    -H "Content-Type: application/json" \
+    -H "Authorization: Bearer $DIGITALOCEAN_TOKEN" \
+    "https://api.digitalocean.com/v2/droplets/$DROPLET_ID")
+
+  # Extract first public IPv4
+  SSH_IP=$(echo "$response" | jq -r '.droplet.networks.v4[] | select(.type=="public") | .ip_address' | head -n1)
+
+  if [[ -z "$SSH_IP" ]]; then
+    echo "No IP available"
+    return 1
+  fi
+  
+  copy_folder_to_ip "$SSH_IP" "./dist" "/var/www/"
+}
+
+copy_folder_to_ip()
+{
+  local ip="$1"           # target host or IP
+  local src="$2"          # local folder you want to send (e.g. ./build/)
+  local dest="$3"         # remote path (e.g. /var/www/)
+
+  # Safety checks
+  if [[ -z "$ip" || -z "$src" || -z "$dest" ]]; then
+    echo "Usage: copy_folder_to_ip <ip> <local_folder> <remote_dest>"
+    return 1
+  fi
+  if [[ ! -d "$src" ]]; then
+    echo "Local folder '$src' does not exist"; return 1
+  fi
+
+  echo "Copying '$src' → $SSH_USER@$ip:$dest"
+  rsync -avz \
+        -e "ssh -i \"$SSH_KEY_PATH\" -p \"$SSH_PORT\" -o StrictHostKeyChecking=accept-new" \
+        --progress "$src" "$SSH_USER@$ip:$dest"
+
+  read -n1 -rsp $'Done. Press any key…'
 }
 
 device_menu
