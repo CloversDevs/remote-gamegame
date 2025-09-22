@@ -183,7 +183,7 @@ EOF
       2) droplet_status_creation_await;;
       3) droplet_ssh ;;
       4) droplet_ssh_script "remote-intialization.sh" ;;
-      5) droplet_ssh_copy ;;
+      5) droplet_ssh_copy "../dist" "/var/www/";;
       6) droplet_destroy ;;
       b|B) break ;;
       *) echo "Unknown"; sleep 1 ;;
@@ -193,6 +193,9 @@ EOF
 
 
 droplet_ssh_copy() {
+  local src="$1"          # local folder you want to send (e.g. ./dist/)
+  local dest="$2"         # remote path (e.g. /var/www/)
+
   echo "[SSH] $DROPLET_ID → fetching public IP…"
 
   # Get droplet info
@@ -209,14 +212,14 @@ droplet_ssh_copy() {
     return 1
   fi
   
-  copy_folder_to_ip "$SSH_IP" "./dist" "/var/www/"
+  copy_folder_to_ip "$SSH_IP" "$src" "$dest"
 }
 
 copy_folder_to_ip()
 {
   local ip="$1"           # target host or IP
-  local src="$2"          # local folder you want to send (e.g. ./build/)
-  local dest="$3"         # remote path (e.g. /var/www/)
+  local src="$2"          # local folder you want to send (e.g. "../dist")
+  local dest="$3"         # remote path (e.g. "/var/www/")
 
   # Safety checks
   if [[ -z "$ip" || -z "$src" || -z "$dest" ]]; then

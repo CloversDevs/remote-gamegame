@@ -1,9 +1,10 @@
+set -euo pipefail
+
 ### UPDATE PACKAGES REPO
 sudo apt-get update
 
 ### INSTALL GIT
 sudo apt install git -y
-
 
 ### INSTALL DOCKER
 # Install gnome-terminal (Required pre-step)
@@ -23,4 +24,4 @@ sudo apt-get update
 sudo apt-get install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin -y
 
 ### RUN DOCKER
-sudo docker run hello-world
+sudo docker compose up --build

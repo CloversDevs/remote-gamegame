@@ -1,3 +1,5 @@
+set -euo pipefail
+
 ### UPDATE PACKAGES REPO
 sudo apt-get update
 
@@ -23,4 +25,5 @@ sudo apt-get update
 sudo apt-get install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin -y
 
 ### RUN DOCKER
-sudo docker run hello-world
+cd /var/www/dist
+sudo docker compose up --build
