@@ -86,6 +86,27 @@ droplet_ssh() {
   open_ssh_to_ip "$SSH_IP"
 }
 
+droplet_ssh_script() {
+  local script="$1"
+  echo "[SSH] $DROPLET_ID → fetching public IP…"
+
+  # Get droplet info
+  response=$(curl -s -X GET \
+    -H "Content-Type: application/json" \
+    -H "Authorization: Bearer $DIGITALOCEAN_TOKEN" \
+    "https://api.digitalocean.com/v2/droplets/$DROPLET_ID")
+
+  # Extract first public IPv4
+  SSH_IP=$(echo "$response" | jq -r '.droplet.networks.v4[] | select(.type=="public") | .ip_address' | head -n1)
+
+  if [[ -z "$SSH_IP" ]]; then
+    echo "No IP available"
+    return 1
+  fi
+  
+  open_ssh_to_ip_script "$SSH_IP" "$script"
+}
+
 open_ssh_to_ip()
 {
   local ip="$1"
@@ -94,12 +115,13 @@ open_ssh_to_ip()
   read -n1 -rsp $'Done. Press any key…'
 }
 
-open_ssh_to_ip_initialize()
+open_ssh_to_ip_script()
 {
   local ip="$1"
+  local script="$2"
   echo "SSH Connecting to: $ip"
   ssh -i "$SSH_KEY_PATH" -p "$SSH_PORT" "$SSH_USER@$ip" -o StrictHostKeyChecking=accept-new \
-    'bash -s' < remote-intialization.sh
+    'bash -s' < "$script"
   read -n1 -rsp $'Done. Press any key…'
 }
 
@@ -149,7 +171,8 @@ device_menu() {
 1) Get Droplet Status
 2) Await the Droplet creation completion.
 3) SSH to Droplet
-4) Destroy Droplet.
+4) SSH to Droplet and run script 
+5) Destroy Droplet.
 b) <- Back
 ====================================
 EOF
@@ -158,7 +181,8 @@ EOF
       1) droplet_status ;;
       2) droplet_status_creation_await;;
       3) droplet_ssh ;;
-      4) droplet_destroy ;;
+      4) droplet_ssh_script "remote-intialization.sh" ;;
+      5) droplet_destroy ;;
       b|B) break ;;
       *) echo "Unknown"; sleep 1 ;;
     esac
