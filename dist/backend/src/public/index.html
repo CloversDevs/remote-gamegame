@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+  <html lang="en">
+    <head>
+      <meta charset="UTF-8" />
+      <title>WebSocket Echo Test</title>
+      <style>
+        body { font-family: sans-serif; padding: 2rem; }
+        input { padding: .5rem; width: 240px; }
+        button { padding: .5rem 1rem; margin-left: .5rem; }
+        pre { background: #f3f3f3; padding: 1rem; margin-top: 1rem; height: 200px; overflow: auto; }
+      </style>
+    </head>
+    <body>
+      <h1>WebSocket Echo Test</h1>
+      <input id="input" placeholder="Type something…" />
+      <button id="send">Send</button>
+      <pre id="log"></pre>
+
+      <script>
+        const log = document.getElementById('log');
+        const input = document.getElementById('input');
+        const ws = new WebSocket('ws://' + window.location.host);
+
+        function append(msg) { log.textContent += msg + '\n'; }
+
+        ws.addEventListener('open', () => append('✔️  Connected'));
+        ws.addEventListener('message', evt => append('📨  ' + evt.data));
+        ws.addEventListener('close', () => append('❌  Disconnected'));
+        ws.addEventListener('error', err => append('⚠️  ' + err));
+
+        document.getElementById('send').addEventListener('click', () => {
+          if (!ws || ws.readyState !== WebSocket.OPEN) {
+            append('WebSocket not connected');
+            return;
+          }
+          const msg = input.value;
+          ws.send(msg);
+          append('➡️  ' + msg);
+          input.value = '';
+        });
+      </script>
+    </body>
+  </html>
