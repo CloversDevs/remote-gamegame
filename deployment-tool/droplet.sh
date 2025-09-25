@@ -212,7 +212,7 @@ droplet_ssh_copy() {
     return 1
   fi
   
-  copy_folder_to_ip "$SSH_IP" "$src" "$dest"
+  copy_folder_and_install "$SSH_IP" "$src" "$dest"
 }
 
 copy_folder_to_ip()
@@ -230,12 +230,44 @@ copy_folder_to_ip()
     echo "Local folder '$src' does not exist"; return 1
   fi
 
+  echo "Deleting any existing '$dest' on $ip..."
+  ssh -i "$SSH_KEY_PATH" -p "$SSH_PORT" -o StrictHostKeyChecking=accept-new \
+      "$SSH_USER@$ip" "rm -rf '$dest' && mkdir -p \"\$(dirname '$dest')\""
+
   echo "Copying '$src' → $SSH_USER@$ip:$dest"
   rsync -avz \
         -e "ssh -i \"$SSH_KEY_PATH\" -p \"$SSH_PORT\" -o StrictHostKeyChecking=accept-new" \
         --progress "$src" "$SSH_USER@$ip:$dest"
 
   read -n1 -rsp $'Done. Press any key…'
+}
+
+copy_folder_and_install()
+{
+  local ip="$1"           # target host or IP
+  local src="$2"          # local folder you want to send (e.g. "../dist")
+  local dest="$3"         # remote path (e.g. "/var/www/")
+
+  copy_folder_to_ip "$ip" "$src" "$dest"
+
+  # ── Run install.sh remotely ─────────────────────────────────────────────────
+  local remote_dir
+  if [[ "$src" == */ ]]; then
+    remote_dir="${dest%/}"            # strip possible trailing slash
+  else
+    remote_dir="${dest%/}/$(basename "$src")"
+  fi
+
+  echo "Running install.sh on $ip in $dest"
+  ssh -i "$SSH_KEY_PATH" -p "$SSH_PORT" -o StrictHostKeyChecking=accept-new \
+      "$SSH_USER@$ip" "
+    set -e
+    cd \"$remote_dir\"
+    if [[ ! -x install.sh ]]; then
+      chmod +x install.sh
+    fi
+    ./install.sh
+  " || { echo 'Remote install.sh failed'; return 1; }
 }
 
 device_menu
