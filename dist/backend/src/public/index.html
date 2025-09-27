@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <title>Simple 3 D FPS — Shader Edition</title>
+    <title>Simple 3‑D FPS — Textured Cubes Edition</title>
     <style>
       body {
         margin: 0;
@@ -55,6 +55,9 @@
 
       /* ───────── Lighting ───────── */
       scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 1));
+      const dirLight = new THREE.DirectionalLight(0xffffff, 0.5);
+      dirLight.position.set(1, 1, 1);
+      scene.add(dirLight);
 
       /* ───────── Controls ───────── */
       const controls = new PointerLockControls(camera, document.body);
@@ -104,7 +107,8 @@
         )
       );
 
-      // ───────── Custom shader for cubes ─────────
+      // ───────── Materials ─────────
+      // Animated shader material
       const cubeUniforms = {
         time: { value: 0 },
       };
@@ -124,7 +128,6 @@
         uniform float time;
 
         void main() {
-          // Polar rainbow effect that changes over time
           float r = length(vWorldPosition.xz) * 0.05;
           float angle = atan(vWorldPosition.z, vWorldPosition.x);
 
@@ -136,29 +139,52 @@
         }
       `;
 
-      const cubeMat = new THREE.ShaderMaterial({
+      const shaderMat = new THREE.ShaderMaterial({
         uniforms: cubeUniforms,
         vertexShader,
         fragmentShader,
       });
 
-      // Random boxes to dodge around
+      // Textured material (crate texture)
+      const texture = new THREE.TextureLoader().load(
+        "https://threejs.org/examples/textures/crate.gif"
+      );
+      texture.colorSpace = THREE.SRGBColorSpace;
+      const texturedMat = new THREE.MeshStandardMaterial({ map: texture });
+
+      // ───────── Cubes ─────────
       const boxGeo = new THREE.BoxGeometry(20, 20, 20);
       for (let i = 0; i < 300; i++) {
-        const box = new THREE.Mesh(boxGeo, cubeMat);
-        box.position.set(Math.random() * 1600 - 800, 10, Math.random() * 1600 - 800);
+        const mat = i % 2 === 0 ? shaderMat : texturedMat; // half with texture
+        const box = new THREE.Mesh(boxGeo, mat);
+        box.position.set(
+          Math.random() * 1600 - 800,
+          10,
+          Math.random() * 1600 - 800
+        );
         scene.add(box);
       }
 
       /* ───────── Main loop ───────── */
       let prev = performance.now();
       camera.position.set(0, 100, 0);
-
+      let vSpeed = 0;
+      let gravity = 9.81;
+      let height = 10;
       function animate() {
         requestAnimationFrame(animate);
 
         const now = performance.now();
         const delta = (now - prev) / 1000;
+        let min = 0;
+        let current = camera.position.y;
+        vSpeed = vSpeed + gravity * delta;
+        current -= vSpeed * delta;
+        if(current <= height)
+        {
+          current = height;
+        }
+        camera.position.set(camera.position.x, current, camera.position.z);
 
         if (controls.isLocked) {
           // inertia damping
