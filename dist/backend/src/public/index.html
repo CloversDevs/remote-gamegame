@@ -1,123 +1,196 @@
 <!DOCTYPE html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <title>Simple 3 D FPS</title>
-  <style>
-    body { margin:0; overflow:hidden; }
-    #blocker{
-      position:fixed; inset:0;
-      display:flex; justify-content:center; align-items:center;
-      background:rgba(0,0,0,0.5); color:#fff; font:24px sans-serif;
-      cursor:pointer; user-select:none;
-    }
-  </style>
-  <script type="importmap">
-{
-  "imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
-  }
-}
-</script>
-</head>
-<body>
-  <div id="blocker">Click to play</div>
-
-  <script type="module">
-	import * as THREE from 'three';
-	import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
-
-    /* ───────── Scene setup ───────── */
-    const scene   = new THREE.Scene();
-    scene.background = new THREE.Color(0x000000);      // sky blue
-    scene.fog       = new THREE.Fog(0x000000, 0, 750);
-
-    const camera = new THREE.PerspectiveCamera(75, innerWidth/innerHeight, 1, 1000);
-    const renderer = new THREE.WebGLRenderer({ antialias:true });
-    renderer.setSize(innerWidth, innerHeight);
-    document.body.appendChild(renderer.domElement);
-
-    /* ───────── Lighting ───────── */
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 1));
-
-    /* ───────── Controls ───────── */
-    const controls = new PointerLockControls(camera, document.body);
-    const blocker  = document.getElementById('blocker');
-    blocker.addEventListener('click', () => controls.lock());
-    controls.addEventListener('lock',   () => blocker.style.display = 'none');
-    controls.addEventListener('unlock', () => blocker.style.display = 'flex');
-    scene.add(controls.getObject());
-
-    /* ───────── Movement state ───────── */
-    const move      = { f:false, b:false, l:false, r:false };
-    const velocity  = new THREE.Vector3();
-    const direction = new THREE.Vector3();
-    const SPEED     = 400;
-
-    onkeydown = onkeyup = e => {
-      const pressed = e.type === 'keydown';
-      switch (e.code) {
-        case 'KeyW': case 'ArrowUp':    move.f = pressed; break;
-        case 'KeyS': case 'ArrowDown':  move.b = pressed; break;
-        case 'KeyA': case 'ArrowLeft':  move.l = pressed; break;
-        case 'KeyD': case 'ArrowRight': move.r = pressed; break;
+  <head>
+    <meta charset="UTF-8" />
+    <title>Simple 3 D FPS — Shader Edition</title>
+    <style>
+      body {
+        margin: 0;
+        overflow: hidden;
       }
-    };
-
-    /* ───────── World geometry ───────── */
-    // Floor (wireframe so you see depth easily)
-    const floorGeo = new THREE.PlaneGeometry(2000, 2000, 100, 100).rotateX(-Math.PI/2);
-    scene.add(new THREE.Mesh(
-      floorGeo,
-      new THREE.MeshBasicMaterial({ color:0x228b22, wireframe:true })
-    ));
-
-    // Random boxes to dodge around
-    const boxGeo = new THREE.BoxGeometry(20,20,20);
-    for (let i=0;i<300;i++){
-      const box = new THREE.Mesh(boxGeo, new THREE.MeshPhongMaterial({ color:0x888888 }));
-      box.position.set(Math.random()*1600-800, 10, Math.random()*1600-800);
-      scene.add(box);
-    }
-
-    /* ───────── Main loop ───────── */
-    let prev = performance.now();
-	camera.position.set(0,100,0);	
-    function animate(){
-      requestAnimationFrame(animate);
-
-      const now   = performance.now();
-      const delta = (now - prev) / 1000;
-
-      if (controls.isLocked){
-        // inertia damping
-        velocity.x -= velocity.x * 10 * delta;
-        velocity.z -= velocity.z * 10 * delta;
-
-        // build movement vector
-        direction.z = Number(move.f) - Number(move.b);
-        direction.x = Number(move.r) - Number(move.l);
-        direction.normalize();
-
-        if (move.f || move.b) velocity.z -= direction.z * SPEED * delta;
-        if (move.l || move.r) velocity.x -= direction.x * SPEED * delta;
-
-        controls.moveRight( -velocity.x * delta );
-        controls.moveForward( -velocity.z * delta );
+      #blocker {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        background: rgba(0, 0, 0, 0.5);
+        color: #fff;
+        font: 24px sans-serif;
+        cursor: pointer;
+        user-select: none;
       }
+    </style>
 
-      prev = now;
-      renderer.render(scene, camera);
-    }
-    animate();
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <div id="blocker">Click to play</div>
 
-    /* ───────── Handle resizes ───────── */
-    addEventListener('resize', () => {
-      camera.aspect = innerWidth/innerHeight;
-      camera.updateProjectionMatrix();
+    <script type="module">
+      import * as THREE from "three";
+      import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
+
+      /* ───────── Scene setup ───────── */
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x000000);
+      scene.fog = new THREE.Fog(0x000000, 0, 750);
+
+      const camera = new THREE.PerspectiveCamera(
+        75,
+        innerWidth / innerHeight,
+        1,
+        1000
+      );
+      const renderer = new THREE.WebGLRenderer({ antialias: true });
       renderer.setSize(innerWidth, innerHeight);
-    });
-  </script>
-</body>
+      document.body.appendChild(renderer.domElement);
+
+      /* ───────── Lighting ───────── */
+      scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 1));
+
+      /* ───────── Controls ───────── */
+      const controls = new PointerLockControls(camera, document.body);
+      const blocker = document.getElementById("blocker");
+      blocker.addEventListener("click", () => controls.lock());
+      controls.addEventListener("lock", () => (blocker.style.display = "none"));
+      controls.addEventListener("unlock", () => (blocker.style.display = "flex"));
+      scene.add(controls.getObject());
+
+      /* ───────── Movement state ───────── */
+      const move = { f: false, b: false, l: false, r: false };
+      const velocity = new THREE.Vector3();
+      const direction = new THREE.Vector3();
+      const SPEED = 400;
+
+      onkeydown = onkeyup = (e) => {
+        const pressed = e.type === "keydown";
+        switch (e.code) {
+          case "KeyW":
+          case "ArrowUp":
+            move.f = pressed;
+            break;
+          case "KeyS":
+          case "ArrowDown":
+            move.b = pressed;
+            break;
+          case "KeyA":
+          case "ArrowLeft":
+            move.l = pressed;
+            break;
+          case "KeyD":
+          case "ArrowRight":
+            move.r = pressed;
+            break;
+        }
+      };
+
+      /* ───────── World geometry ───────── */
+      // Floor (wireframe so you see depth easily)
+      const floorGeo = new THREE.PlaneGeometry(2000, 2000, 100, 100).rotateX(
+        -Math.PI / 2
+      );
+      scene.add(
+        new THREE.Mesh(
+          floorGeo,
+          new THREE.MeshBasicMaterial({ color: 0x228b22, wireframe: true })
+        )
+      );
+
+      // ───────── Custom shader for cubes ─────────
+      const cubeUniforms = {
+        time: { value: 0 },
+      };
+
+      const vertexShader = /* glsl */ `
+        varying vec3 vWorldPosition;
+        void main() {
+          vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+          vWorldPosition = worldPosition.xyz;
+          gl_Position = projectionMatrix * viewMatrix * worldPosition;
+        }
+      `;
+
+      const fragmentShader = /* glsl */ `
+        precision highp float;
+        varying vec3 vWorldPosition;
+        uniform float time;
+
+        void main() {
+          // Polar rainbow effect that changes over time
+          float r = length(vWorldPosition.xz) * 0.05;
+          float angle = atan(vWorldPosition.z, vWorldPosition.x);
+
+          float red   = 0.5 + 0.5 * sin(angle + time);
+          float green = 0.5 + 0.5 * sin(r + time * 1.3);
+          float blue  = 0.5 + 0.5 * sin(angle + r + time * 2.0);
+
+          gl_FragColor = vec4(red, green, blue, 1.0);
+        }
+      `;
+
+      const cubeMat = new THREE.ShaderMaterial({
+        uniforms: cubeUniforms,
+        vertexShader,
+        fragmentShader,
+      });
+
+      // Random boxes to dodge around
+      const boxGeo = new THREE.BoxGeometry(20, 20, 20);
+      for (let i = 0; i < 300; i++) {
+        const box = new THREE.Mesh(boxGeo, cubeMat);
+        box.position.set(Math.random() * 1600 - 800, 10, Math.random() * 1600 - 800);
+        scene.add(box);
+      }
+
+      /* ───────── Main loop ───────── */
+      let prev = performance.now();
+      camera.position.set(0, 100, 0);
+
+      function animate() {
+        requestAnimationFrame(animate);
+
+        const now = performance.now();
+        const delta = (now - prev) / 1000;
+
+        if (controls.isLocked) {
+          // inertia damping
+          velocity.x -= velocity.x * 10 * delta;
+          velocity.z -= velocity.z * 10 * delta;
+
+          // build movement vector
+          direction.z = Number(move.f) - Number(move.b);
+          direction.x = Number(move.r) - Number(move.l);
+          direction.normalize();
+
+          if (move.f || move.b) velocity.z -= direction.z * SPEED * delta;
+          if (move.l || move.r) velocity.x -= direction.x * SPEED * delta;
+
+          controls.moveRight(-velocity.x * delta);
+          controls.moveForward(-velocity.z * delta);
+        }
+
+        // update shader uniform
+        cubeUniforms.time.value = now * 0.001;
+
+        prev = now;
+        renderer.render(scene, camera);
+      }
+      animate();
+
+      /* ───────── Handle resizes ───────── */
+      addEventListener("resize", () => {
+        camera.aspect = innerWidth / innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(innerWidth, innerHeight);
+      });
+    </script>
+  </body>
 </html>
