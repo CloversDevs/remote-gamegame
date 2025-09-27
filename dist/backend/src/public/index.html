@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <title>Simple 3‑D FPS — Textured Cubes Edition</title>
+    <title>Simple 3‑D FPS — Ray‑Casting Edition</title>
     <style>
       body {
         margin: 0;
@@ -67,15 +67,28 @@
       controls.addEventListener("unlock", () => (blocker.style.display = "flex"));
       scene.add(controls.getObject());
 
+      /* ───────── Ray‑casting helpers ───────── */
+      const raycaster = new THREE.Raycaster();
+      const forward = new THREE.Vector3();
+      const hittable = []; // will be populated with cubes
+
       /* ───────── Movement state ───────── */
       const move = { f: false, b: false, l: false, r: false };
       const velocity = new THREE.Vector3();
       const direction = new THREE.Vector3();
       const SPEED = 400;
+      const JUMP = 100;
 
       onkeydown = onkeyup = (e) => {
         const pressed = e.type === "keydown";
         switch (e.code) {
+          case "Space":
+            console.log(pressed);
+            if(pressed)
+            {
+              vSpeed = -JUMP;
+            }
+            break;
           case "KeyW":
           case "ArrowUp":
             move.f = pressed;
@@ -163,28 +176,28 @@
           Math.random() * 1600 - 800
         );
         scene.add(box);
+        hittable.push(box); // store for ray‑casting
       }
 
       /* ───────── Main loop ───────── */
       let prev = performance.now();
       camera.position.set(0, 100, 0);
       let vSpeed = 0;
-      let gravity = 9.81;
-      let height = 10;
+      const gravity = 9.81;
+      const floorHeight = 10;
+
       function animate() {
         requestAnimationFrame(animate);
 
         const now = performance.now();
         const delta = (now - prev) / 1000;
-        let min = 0;
-        let current = camera.position.y;
-        vSpeed = vSpeed + gravity * delta;
-        current -= vSpeed * delta;
-        if(current <= height)
-        {
-          current = height;
-        }
-        camera.position.set(camera.position.x, current, camera.position.z);
+
+        // Vertical movement (simple gravity)
+        vSpeed += gravity * delta * 10;
+        camera.position.y = Math.max(
+          floorHeight,
+          camera.position.y - vSpeed * delta
+        );
 
         if (controls.isLocked) {
           // inertia damping
@@ -206,10 +219,44 @@
         // update shader uniform
         cubeUniforms.time.value = now * 0.001;
 
+        /* ───────── Ray‑casting each frame ───────── */
+        raycaster.set(
+          camera.position,
+          camera.getWorldDirection(forward).normalize()
+        );
+
+        const hits = raycaster.intersectObjects(hittable, false);
+
+        if (hits.length) {
+          // highlight closest hit
+          hits[0].object.material.emissive?.set(0xff0000);
+          // reset others (optional)
+          for (let i = 1; i < hits.length; i++) {
+            hits[i].object.material.emissive?.set(0x000000);
+          }
+        } else {
+          hittable.forEach((c) => c.material.emissive?.set(0x000000));
+        }
+
         prev = now;
         renderer.render(scene, camera);
       }
       animate();
+
+      /* ───────── Shoot on click ───────── */
+      addEventListener("mousedown", () => {
+        if (!controls.isLocked) return; // only when playing
+
+        raycaster.set(
+          camera.position,
+          camera.getWorldDirection(forward).normalize()
+        );
+        const hit = raycaster.intersectObjects(hittable, false)[0];
+        if (hit) {
+          scene.remove(hit.object);
+          hittable.splice(hittable.indexOf(hit.object), 1);
+        }
+      });
 
       /* ───────── Handle resizes ───────── */
       addEventListener("resize", () => {
