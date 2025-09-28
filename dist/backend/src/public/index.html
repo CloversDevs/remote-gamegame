@@ -152,7 +152,15 @@
       // ───────── Cubes ─────────
       const boxGeo = new THREE.BoxGeometry(20, 20, 20);
       for (let i = 0; i < 300; i++) {
-        const mat = i % 2 === 0 ? shaderMat : texturedMat; // alternate materials
+        let mat;
+        if (i % 2 === 0) {
+          // shader cubes – share to keep one uniform set
+          mat = shaderMat;
+        } else {
+          // crates – clone so each has its own emissive colour
+          mat = texturedMat.clone();
+          mat.emissive = new THREE.Color(0x000000);
+        }
         const box = new THREE.Mesh(boxGeo, mat);
         box.position.set(Math.random() * 1600 - 800, 10, Math.random() * 1600 - 800);
         scene.add(box);
