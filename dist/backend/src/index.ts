@@ -18,18 +18,29 @@ const server = http.createServer(app);
 // Attach a WebSocket server to the same HTTP server
 const wss = new WebSocketServer({ server });
 
-wss.on("connection", (socket: WebSocket) => {
-  console.log("Client connected");
+/** Send `msg` to every connected client (optionally skip `except`). */
+function broadcast(msg : string, except = null) {
+  for (const client of wss.clients) {
+    if (client.readyState === client.OPEN && client !== except) {
+      client.send(msg);
+    }
+  }
+}
 
-  socket.on("message", (data) => {
-    const message = data.toString();
-    console.log("Received:", message);
-    // Echo the message back to the client
-    socket.send(`Echo: ${message}`);
+wss.on('connection', ws => {
+  // Notify everyone (except the newcomer) that someone joined
+  broadcast('🟢  A user connected');
+
+  // Tell the newcomer how many people are online
+  ws.send(`✔️  Connected — ${wss.clients.size} user(s) online`);
+
+  ws.on('message', data => {
+    // Relay every normal message to **all** clients (including sender)
+    broadcast(`📨  ${data}`);
   });
 
-  socket.on("close", () => {
-    console.log("Client disconnected");
+  ws.on('close', () => {
+    broadcast('🔴  A user disconnected');
   });
 });
 

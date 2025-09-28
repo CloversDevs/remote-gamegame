@@ -1,281 +1,46 @@
 <!DOCTYPE html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <title>Simple 3‑D FPS — Ray‑Casting Edition with Sprite Painting (ground raycast)</title>
-    <style>
-      body {
-        margin: 0;
-        overflow: hidden;
-      }
-      #blocker {
-        position: fixed;
-        inset: 0;
-        display: flex;
-        justify-content: center;
-        align-items: center;
-        background: rgba(0, 0, 0, 0.5);
-        color: #fff;
-        font: 24px sans-serif;
-        cursor: pointer;
-        user-select: none;
-      }
-    </style>
+  <html lang="en">
+    <head>
+      <meta charset="UTF-8" />
+      <title>WebSocket Echo Test</title>
+      <style>
+        body { font-family: sans-serif; padding: 2rem; }
+        input { padding: .5rem; width: 240px; }
+        button { padding: .5rem 1rem; margin-left: .5rem; }
+        pre { background: #f3f3f3; padding: 1rem; margin-top: 1rem; height: 200px; overflow: auto; }
+      </style>
+    </head>
+    <body>
+      <h1>WebSocket Echo Test</h1>
+      <input id="input" placeholder="Type something…" />
+      <button id="send">Send</button>
+      <pre id="log"></pre>
 
-    <script type="importmap">
-      {
-        "imports": {
-          "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
-        }
-      }
-    </script>
-  </head>
-  <body>
-    <div id="blocker">Click to play</div>
+      <script>
+        const log = document.getElementById('log');
+        const input = document.getElementById('input');
+        const ws = new WebSocket('ws://' + window.location.host);
 
-    <script type="module">
-      import * as THREE from "three";
-      import { PointerLockControls } from "three/addons/controls/PointerLockControls.js";
+        function append(msg) { log.textContent += msg + '\n'; }
 
-      /* ───────── Scene setup ───────── */
-      const scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x000000);
-      scene.fog = new THREE.Fog(0x000000, 0, 750);
+        ws.addEventListener('open', () => append('✔️  Connected'));
+        ws.addEventListener('message', evt => 
+        {
+          let msg = evt.data;
+          append('📨  ' + msg)
+        });
+        ws.addEventListener('close', () => append('❌  Disconnected'));
+        ws.addEventListener('error', err => append('⚠️  ' + err));
 
-      const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 1, 1000);
-      const renderer = new THREE.WebGLRenderer({ antialias: true });
-      renderer.setSize(innerWidth, innerHeight);
-      document.body.appendChild(renderer.domElement);
-
-      /* ───────── Lighting ───────── */
-      scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 1));
-      const dirLight = new THREE.DirectionalLight(0xffffff, 0.5);
-      dirLight.position.set(1, 1, 1);
-      scene.add(dirLight);
-
-      /* ───────── Controls ───────── */
-      const controls = new PointerLockControls(camera, document.body);
-      const blocker = document.getElementById("blocker");
-      blocker.addEventListener("click", () => controls.lock());
-      controls.addEventListener("lock", () => (blocker.style.display = "none"));
-      controls.addEventListener("unlock", () => (blocker.style.display = "flex"));
-      scene.add(controls.getObject());
-
-      /* ───────── Ray‑casting helpers ───────── */
-      const forward = new THREE.Vector3();
-      const hittable = []; // cubes that can be shot / highlighted / stood on
-      const viewRay = new THREE.Raycaster(); // forward‑facing ray (highlight / shoot)
-      const groundRay = new THREE.Raycaster(); // downward‑facing ray (ground detection)
-      const down = new THREE.Vector3(0, -1, 0);
-
-      /* ───────── Movement state ───────── */
-      const move = { f: false, b: false, l: false, r: false };
-      const velocity = new THREE.Vector3();
-      const direction = new THREE.Vector3();
-      const SPEED = 400;
-      const JUMP = 100;
-      const PLAYER_HEIGHT = 10; // eye level above the surface we stand on
-      let grounded = false;
-
-      onkeydown = onkeyup = (e) => {
-        const pressed = e.type === "keydown";
-        switch (e.code) {
-          case "Space":
-            if (pressed && grounded) vSpeed = -JUMP; // only jump if on ground
-            break;
-          case "KeyW":
-          case "ArrowUp":
-            move.f = pressed;
-            break;
-          case "KeyS":
-          case "ArrowDown":
-            move.b = pressed;
-            break;
-          case "KeyA":
-          case "ArrowLeft":
-            move.l = pressed;
-            break;
-          case "KeyD":
-          case "ArrowRight":
-            move.r = pressed;
-            break;
-        }
-      };
-
-      /* ───────── World geometry ───────── */
-      // Floor (wireframe so you see depth easily)
-      const floorGeo = new THREE.PlaneGeometry(2000, 2000, 100, 100).rotateX(-Math.PI / 2);
-      const floor = new THREE.Mesh(
-        floorGeo,
-        new THREE.MeshBasicMaterial({ color: 0x228b22, wireframe: true })
-      );
-      scene.add(floor);
-
-      // ───────── Materials ─────────
-      // Animated shader material for half the cubes
-      const cubeUniforms = { time: { value: 0 } };
-
-      const vertexShader = /* glsl */ `
-        varying vec3 vWorldPosition;
-        void main() {
-          vec4 worldPosition = modelMatrix * vec4(position, 1.0);
-          vWorldPosition = worldPosition.xyz;
-          gl_Position = projectionMatrix * viewMatrix * worldPosition;
-        }
-      `;
-
-      const fragmentShader = /* glsl */ `
-        precision highp float;
-        varying vec3 vWorldPosition;
-        uniform float time;
-
-        void main() {
-          float r = length(vWorldPosition.xz) * 0.05;
-          float angle = atan(vWorldPosition.z, vWorldPosition.x);
-
-          float red   = 0.5 + 0.5 * sin(angle + time);
-          float green = 0.5 + 0.5 * sin(r + time * 1.3);
-          float blue  = 0.5 + 0.5 * sin(angle + r + time * 2.0);
-
-          gl_FragColor = vec4(red, green, blue, 1.0);
-        }
-      `;
-
-      const shaderMat = new THREE.ShaderMaterial({
-        uniforms: cubeUniforms,
-        vertexShader,
-        fragmentShader,
-      });
-
-      // Textured material (crate texture)
-      const texture = new THREE.TextureLoader().load("https://threejs.org/examples/textures/crate.gif");
-      texture.colorSpace = THREE.SRGBColorSpace;
-      const texturedMat = new THREE.MeshStandardMaterial({ map: texture });
-
-      // ───────── Cubes ─────────
-      const boxGeo = new THREE.BoxGeometry(20, 20, 20);
-      for (let i = 0; i < 300; i++) {
-        let mat;
-        if (i % 2 === 0) {
-          mat = shaderMat; // shader cubes – share material
-        } else {
-          mat = texturedMat.clone();
-          mat.emissive = new THREE.Color(0x000000);
-        }
-        const box = new THREE.Mesh(boxGeo, mat);
-        box.position.set(Math.random() * 1600 - 800, 10, Math.random() * 1600 - 800);
-        scene.add(box);
-        hittable.push(box);
-      }
-
-      /* ───────── ★ Sprite helpers ───────── */
-      const spriteTex = new THREE.TextureLoader().load("https://threejs.org/examples/textures/sprite.png");
-      spriteTex.colorSpace = THREE.SRGBColorSpace;
-      const baseSpriteMat = new THREE.SpriteMaterial({ map: spriteTex, transparent: true });
-
-      function dropSprite(hit) {
-        const s = new THREE.Sprite(baseSpriteMat.clone());
-        s.position.copy(hit.point);
-        if (hit.face) s.position.addScaledVector(hit.face.normal, 0.05); // avoid Z‑fighting
-        const size = 10;
-        s.scale.set(size, size, 1);
-        scene.add(s);
-      }
-
-      /* ───────── Main loop ───────── */
-      let prev = performance.now();
-      camera.position.set(0, 100, 0);
-      let vSpeed = 0;
-      const gravity = 9.81 * 6;
-
-      function animate() {
-        requestAnimationFrame(animate);
-
-        const now = performance.now();
-        const delta = (now - prev) / 1000;
-
-        // Apply gravity
-        vSpeed += gravity * delta;
-
-        // Horizontal movement
-        if (controls.isLocked) {
-          velocity.x -= velocity.x * 10 * delta;
-          velocity.z -= velocity.z * 10 * delta;
-
-          direction.z = Number(move.f) - Number(move.b);
-          direction.x = Number(move.r) - Number(move.l);
-          direction.normalize();
-
-          if (move.f || move.b) velocity.z -= direction.z * SPEED * delta;
-          if (move.l || move.r) velocity.x -= direction.x * SPEED * delta;
-
-          controls.moveRight(-velocity.x * delta);
-          controls.moveForward(-velocity.z * delta);
-        }
-
-        // Find ground directly beneath the camera
-        groundRay.set(camera.position, down);
-        const groundHit = groundRay.intersectObjects([...hittable, floor], false)[0];
-        const groundY = groundHit ? groundHit.point.y + PLAYER_HEIGHT : -Infinity;
-
-        // Vertical position and grounded state
-        camera.position.y = Math.max(groundY, camera.position.y - vSpeed * delta);
-        grounded = vSpeed >= 0 && Math.abs(camera.position.y - groundY) < 0.1;
-        if (grounded) vSpeed = 0; // reset fall speed when on ground
-
-        // Update animated cube shader
-        cubeUniforms.time.value = now * 0.001;
-
-        /* ───────── Forward ray (highlight) ───────── */
-        viewRay.set(camera.position, camera.getWorldDirection(forward).normalize());
-        const hits = viewRay.intersectObjects(hittable, false);
-        if (hits.length) {
-          hits[0].object.material.emissive?.set(0xff0000);
-          for (let i = 1; i < hits.length; i++) hits[i].object.material.emissive?.set(0x000000);
-        } else {
-          hittable.forEach((c) => c.material.emissive?.set(0x000000));
-        }
-
-        prev = now;
-        renderer.render(scene, camera);
-      }
-      animate();
-
-      /* ───────── Shoot / paint on click ───────── */
-      addEventListener("mousedown", (e) => {
-        if (!controls.isLocked) return;
-
-        const isRight = e.button === 2 || e.ctrlKey;
-
-        viewRay.set(camera.position, camera.getWorldDirection(forward).normalize());
-        const hit = viewRay.intersectObjects(hittable, false)[0];
-
-        if (hit) {
-          if (isRight) {
-            // delete cube
-            scene.remove(hit.object);
-            hittable.splice(hittable.indexOf(hit.object), 1);
-          } else {
-            // paint sprite on cube
-            dropSprite(hit);
+        document.getElementById('send').addEventListener('click', () => {
+          if (!ws || ws.readyState !== WebSocket.OPEN) {
+            append('WebSocket not connected');
+            return;
           }
-        } else if (!isRight) {
-          // paint on floor if no cube hit
-          const floorHit = viewRay.intersectObject(floor, false)[0];
-          if (floorHit) dropSprite(floorHit);
-        }
-      });
-
-      /* ───────── Disable context menu so right‑click works ───────── */
-      addEventListener("contextmenu", (e) => e.preventDefault());
-
-      /* ───────── Handle resizes ───────── */
-      addEventListener("resize", () => {
-        camera.aspect = innerWidth / innerHeight;
-        camera.updateProjectionMatrix();
-        renderer.setSize(innerWidth, innerHeight);
-      });
-    </script>
-  </body>
-</html>
+          const msg = input.value;
+          ws.send(msg);
+          input.value = '';
+        });
+      </script>
+    </body>
+  </html>
