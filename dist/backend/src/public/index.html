@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <title>Simple 3‑D FPS — Ray‑Casting Edition with Sprite Painting</title>
+    <title>Simple 3‑D FPS — Ray‑Casting Edition with Sprite Painting (ground raycast)</title>
     <style>
       body {
         margin: 0;
@@ -63,9 +63,11 @@
       scene.add(controls.getObject());
 
       /* ───────── Ray‑casting helpers ───────── */
-      const raycaster = new THREE.Raycaster();
       const forward = new THREE.Vector3();
-      const hittable = []; // cubes that can be shot / highlighted
+      const hittable = []; // cubes that can be shot / highlighted / stood on
+      const viewRay = new THREE.Raycaster(); // forward‑facing ray (highlight / shoot)
+      const groundRay = new THREE.Raycaster(); // downward‑facing ray (ground detection)
+      const down = new THREE.Vector3(0, -1, 0);
 
       /* ───────── Movement state ───────── */
       const move = { f: false, b: false, l: false, r: false };
@@ -73,12 +75,14 @@
       const direction = new THREE.Vector3();
       const SPEED = 400;
       const JUMP = 100;
+      const PLAYER_HEIGHT = 10; // eye level above the surface we stand on
+      let grounded = false;
 
       onkeydown = onkeyup = (e) => {
         const pressed = e.type === "keydown";
         switch (e.code) {
           case "Space":
-            if (pressed) vSpeed = -JUMP;
+            if (pressed && grounded) vSpeed = -JUMP; // only jump if on ground
             break;
           case "KeyW":
           case "ArrowUp":
@@ -154,10 +158,8 @@
       for (let i = 0; i < 300; i++) {
         let mat;
         if (i % 2 === 0) {
-          // shader cubes – share to keep one uniform set
-          mat = shaderMat;
+          mat = shaderMat; // shader cubes – share material
         } else {
-          // crates – clone so each has its own emissive colour
           mat = texturedMat.clone();
           mat.emissive = new THREE.Color(0x000000);
         }
@@ -176,7 +178,7 @@
         const s = new THREE.Sprite(baseSpriteMat.clone());
         s.position.copy(hit.point);
         if (hit.face) s.position.addScaledVector(hit.face.normal, 0.05); // avoid Z‑fighting
-        const size = 10; // tweak to taste
+        const size = 10;
         s.scale.set(size, size, 1);
         scene.add(s);
       }
@@ -185,8 +187,7 @@
       let prev = performance.now();
       camera.position.set(0, 100, 0);
       let vSpeed = 0;
-      const gravity = 9.81;
-      const floorHeight = 10;
+      const gravity = 9.81 * 6;
 
       function animate() {
         requestAnimationFrame(animate);
@@ -194,16 +195,14 @@
         const now = performance.now();
         const delta = (now - prev) / 1000;
 
-        // Vertical movement (simple gravity)
-        vSpeed += gravity * delta * 10;
-        camera.position.y = Math.max(floorHeight, camera.position.y - vSpeed * delta);
+        // Apply gravity
+        vSpeed += gravity * delta;
 
+        // Horizontal movement
         if (controls.isLocked) {
-          // inertia damping
           velocity.x -= velocity.x * 10 * delta;
           velocity.z -= velocity.z * 10 * delta;
 
-          // build movement vector
           direction.z = Number(move.f) - Number(move.b);
           direction.x = Number(move.r) - Number(move.l);
           direction.normalize();
@@ -215,17 +214,24 @@
           controls.moveForward(-velocity.z * delta);
         }
 
-        // update shader uniform
+        // Find ground directly beneath the camera
+        groundRay.set(camera.position, down);
+        const groundHit = groundRay.intersectObjects([...hittable, floor], false)[0];
+        const groundY = groundHit ? groundHit.point.y + PLAYER_HEIGHT : -Infinity;
+
+        // Vertical position and grounded state
+        camera.position.y = Math.max(groundY, camera.position.y - vSpeed * delta);
+        grounded = vSpeed >= 0 && Math.abs(camera.position.y - groundY) < 0.1;
+        if (grounded) vSpeed = 0; // reset fall speed when on ground
+
+        // Update animated cube shader
         cubeUniforms.time.value = now * 0.001;
 
-        /* ───────── Ray‑casting each frame ───────── */
-        raycaster.set(camera.position, camera.getWorldDirection(forward).normalize());
-        const hits = raycaster.intersectObjects(hittable, false);
-
+        /* ───────── Forward ray (highlight) ───────── */
+        viewRay.set(camera.position, camera.getWorldDirection(forward).normalize());
+        const hits = viewRay.intersectObjects(hittable, false);
         if (hits.length) {
-          // highlight closest hit
           hits[0].object.material.emissive?.set(0xff0000);
-          // reset others (optional)
           for (let i = 1; i < hits.length; i++) hits[i].object.material.emissive?.set(0x000000);
         } else {
           hittable.forEach((c) => c.material.emissive?.set(0x000000));
@@ -240,11 +246,10 @@
       addEventListener("mousedown", (e) => {
         if (!controls.isLocked) return;
 
-        // left‑click = paint, right‑click = delete cube
         const isRight = e.button === 2 || e.ctrlKey;
 
-        raycaster.set(camera.position, camera.getWorldDirection(forward).normalize());
-        const hit = raycaster.intersectObjects(hittable, false)[0];
+        viewRay.set(camera.position, camera.getWorldDirection(forward).normalize());
+        const hit = viewRay.intersectObjects(hittable, false)[0];
 
         if (hit) {
           if (isRight) {
@@ -257,7 +262,7 @@
           }
         } else if (!isRight) {
           // paint on floor if no cube hit
-          const floorHit = raycaster.intersectObject(floor, false)[0];
+          const floorHit = viewRay.intersectObject(floor, false)[0];
           if (floorHit) dropSprite(floorHit);
         }
       });
