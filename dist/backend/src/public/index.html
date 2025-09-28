@@ -1,46 +1,60 @@
 <!DOCTYPE html>
-  <html lang="en">
-    <head>
-      <meta charset="UTF-8" />
-      <title>WebSocket Echo Test</title>
-      <style>
-        body { font-family: sans-serif; padding: 2rem; }
-        input { padding: .5rem; width: 240px; }
-        button { padding: .5rem 1rem; margin-left: .5rem; }
-        pre { background: #f3f3f3; padding: 1rem; margin-top: 1rem; height: 200px; overflow: auto; }
-      </style>
-    </head>
-    <body>
-      <h1>WebSocket Echo Test</h1>
-      <input id="input" placeholder="Type something…" />
-      <button id="send">Send</button>
-      <pre id="log"></pre>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>WebSocket Group Chat + Actions</title>
+<style>
+  body { font-family: sans-serif; padding: 2rem; }
+  input { padding: .5rem; width: 240px; }
+  button{ padding: .5rem 1rem; margin-left: .5rem; }
+  pre   { background:#f3f3f3; padding:1rem; margin-top:1rem;
+          height:240px; overflow:auto; white-space:pre-wrap; }
+</style>
+</head>
+<body>
+<h1>WebSocket Group Chat</h1>
+<input id="input" placeholder="Type text or /action…" />
+<button id="send">Send</button>
+<button id="roll">🎲</button>
+<pre id="log"></pre>
 
-      <script>
-        const log = document.getElementById('log');
-        const input = document.getElementById('input');
-        const ws = new WebSocket('ws://' + window.location.host);
+<script>
+  const log   = document.getElementById('log');
+  const input = document.getElementById('input');
+  const ws    = new WebSocket('ws://' + window.location.host);
 
-        function append(msg) { log.textContent += msg + '\n'; }
+  const append = msg => {
+    log.textContent += msg + '\n';
+    log.scrollTop = log.scrollHeight;
+  };
 
-        ws.addEventListener('open', () => append('✔️  Connected'));
-        ws.addEventListener('message', evt => 
-        {
-          let msg = evt.data;
-          append('📨  ' + msg)
-        });
-        ws.addEventListener('close', () => append('❌  Disconnected'));
-        ws.addEventListener('error', err => append('⚠️  ' + err));
+  /* --- WS events ------------------------------------------------------ */
+  ws.addEventListener('open',   ()  => append('🛰️  Connected to server'));
+  ws.addEventListener('message',e  => {
+    if (e.data === '__CLEAR_LOG__') { log.textContent = ''; return; }
+    append(e.data);
+  });
+  ws.addEventListener('close',  ()  => append('❌  Disconnected'));
+  ws.addEventListener('error',  err => append('⚠️  ' + err.message));
+  /* -------------------------------------------------------------------- */
 
-        document.getElementById('send').addEventListener('click', () => {
-          if (!ws || ws.readyState !== WebSocket.OPEN) {
-            append('WebSocket not connected');
-            return;
-          }
-          const msg = input.value;
-          ws.send(msg);
-          input.value = '';
-        });
-      </script>
-    </body>
-  </html>
+  document.getElementById('send').addEventListener('click', ()=>send(input.value.trim()));
+  document.getElementById('roll').addEventListener('click', ()=>send("/roll"));
+  input.addEventListener('keypress', e => { if (e.key === 'Enter') send(input.value.trim()); });
+
+  function send(msg) {
+    console.log(`hi: ${msg}`);
+    if (ws.readyState !== WebSocket.OPEN) { append('⚠️  Not connected'); return; }
+    if (!msg) return;
+
+    if (msg.startsWith('/')) {            // ➜ treat as action
+      const [command, ...rest] = msg.slice(1).split(' ');
+      ws.send(JSON.stringify({ type: 'action', action: command, args: rest }));
+    } else {                              // ➜ normal chat
+      ws.send(msg);
+    }
+    input.value = '';
+  }
+</script>
+</body>
+</html>

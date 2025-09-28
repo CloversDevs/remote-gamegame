@@ -1,7 +1,7 @@
 import express, { Application } from "express";
 import http from "http";
 import path from "path";
-import { WebSocketServer, WebSocket } from "ws";
+import { WebSocketServer, WebSocket, RawData } from "ws";
 
 const app: Application = express();
 
@@ -18,30 +18,38 @@ const server = http.createServer(app);
 // Attach a WebSocket server to the same HTTP server
 const wss = new WebSocketServer({ server });
 
-/** Send `msg` to every connected client (optionally skip `except`). */
-function broadcast(msg : string, except = null) {
-  for (const client of wss.clients) {
-    if (client.readyState === client.OPEN && client !== except) {
-      client.send(msg);
-    }
-  }
-}
+const broadcast = (msg: string, except?: WebSocket) =>
+  wss.clients.forEach(c => c.readyState === WebSocket.OPEN && c !== except && c.send(msg));
+
+type ActionHandler = (ws: WebSocket, ...args: unknown[]) => void;
+
+const actions: Record<string, ActionHandler> = {
+  users: (ws)   => ws.send(`ℹ️  ${wss.clients.size} user(s) online`),
+  roll:  ()     => broadcast(`🎲  rolled a ${1 + Math.floor(Math.random() * 6)}`),
+  clear: (ws)   => { broadcast('__CLEAR_LOG__'); ws.send('🧹  Chat cleared for everyone'); }
+};
 
 wss.on('connection', ws => {
-  // Notify everyone (except the newcomer) that someone joined
-  broadcast('🟢  A user connected');
-
-  // Tell the newcomer how many people are online
+  broadcast('🟢  Someone joined the chat', ws);
   ws.send(`✔️  Connected — ${wss.clients.size} user(s) online`);
 
-  ws.on('message', data => {
-    // Relay every normal message to **all** clients (including sender)
-    broadcast(`📨  ${data}`);
+  ws.on('message', raw => {
+    const txt = typeof raw === 'string' ? raw : raw.toString();
+    console.log(txt);
+
+    let parsed: { type?: string; action?: string; args?: unknown[] } | null = null;
+    try { parsed = JSON.parse(txt); } catch {/* plain text */ }
+
+    if (parsed?.type === 'action' && parsed.action) {
+      const fn = actions[parsed.action];
+      fn ? fn(ws, ...(parsed.args ?? []))
+         : ws.send(`❓  Unknown action "${parsed.action}"`);
+    } else {
+      broadcast(`📨  ${txt}`);
+    }
   });
 
-  ws.on('close', () => {
-    broadcast('🔴  A user disconnected');
-  });
+  ws.on('close', () => broadcast('🔴  A user left the chat'));
 });
 
 // Start the HTTP + WebSocket server
